@@ -197,8 +197,9 @@ const SYN = {
   protein:["protein"], riegel:["riegel","bar","branches"], guetzli:["guetzli","keks","cookies","biscuits","oreo","prussiens","petit beurre"],
   wasser:["wasser","mineral"], deo:["deo","deodorant"], pflaster:["pflaster","compeed","blasen"], nudeln:["nudeln","noodles"], suess:["haribo","gummi","bonbon","schokolade"],
 };
-P.forEach(p=>{if(/[-\/]bio-/.test(p.img)&&!/bio/i.test(p.title)){p.name+=" (Bio)";p.title+=" (Bio)"}p.n=norm(p.title+" "+p.size+" "+catById[p.cat].label); p.nt=norm(p.title); p.nb=norm(p.brand);p.nc=p.n.replace(/ /g,"")});
-function lev1(a,b){ // erlaubt 1 Tippfehler bei längeren Wörtern
+P.forEach(p=>{if(/[-\/]bio-/.test(p.img)&&!/bio/i.test(p.title)){p.name+=" (Bio)";p.title+=" (Bio)"}p.n=norm(p.title+" "+p.size); p.nt=norm(p.title); p.nb=norm(p.brand);p.nc=p.n.replace(/ /g,"")});
+function lev1(a,b){
+  if(a.length===b.length){const d=[...a].map((c,i)=>c!==b[i]?i:-1).filter(i=>i>=0);if(d.length===2&&d[1]===d[0]+1&&a[d[0]]===b[d[1]]&&a[d[1]]===b[d[0]])return true} // erlaubt 1 Tippfehler bei längeren Wörtern
   if(Math.abs(a.length-b.length)>1)return false; let i=0,j=0,e=0;
   while(i<a.length&&j<b.length){ if(a[i]===b[j]){i++;j++;continue} if(++e>1)return false;
     if(a.length>b.length)i++; else if(b.length>a.length)j++; else{i++;j++} }
