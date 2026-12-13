@@ -97,6 +97,19 @@
   .toast.show{transform:translateX(-50%) translateY(0)}
   .done{text-align:center;padding:30px 10px}
   .done .big{font-size:3.5rem}
+  .cbtn{border:0;background:#f1efe6;border-radius:8px;padding:6px 8px;font-size:.76rem;text-align:left;margin-top:4px;color:var(--olive-d);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cbtn.has{background:#fff4d6}
+  .line .cbtn{display:block;max-width:100%;margin-top:5px}
+  .modal{position:fixed;inset:0;z-index:70;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}
+  .modal.open{display:flex}
+  .modal .box{background:#fff;width:min(480px,100%);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + var(--safe-b))}
+  @media(min-width:701px){.modal{align-items:center}.modal .box{border-radius:18px}}
+  .modal h3{margin:0 0 4px;font-size:1.05rem}
+  .modal p{margin:0 0 10px;font-size:.84rem;color:var(--muted)}
+  .modal textarea{width:100%;min-height:90px;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+  .chips button{border:1px solid var(--line);background:#faf9f4;border-radius:999px;padding:6px 10px;font-size:.8rem}
+  .mrow{display:flex;gap:8px;margin-top:10px}.mrow button{flex:1;margin:0}
   footer{text-align:center;font-size:.74rem;color:var(--muted);padding:0 16px 30px}
 
   @media(max-width:700px){
@@ -159,6 +172,12 @@
   <div class="dfoot" id="dfoot"></div>
 </aside>
 
+<div class="modal" id="cmodal"><div class="box">
+  <h3 id="cTitle">Kommentar</h3><p>z.B. Geschmack, Ersatzwunsch oder „egal welche Sorte“.</p>
+  <textarea id="cText" maxlength="200" placeholder="Dein Kommentar zu diesem Produkt …"></textarea>
+  <div class="chips"><button data-chip="Sorte egal">Sorte egal</button><button data-chip="Falls nicht da: ähnliches nehmen">Ersatz ok</button><button data-chip="Falls nicht da: weglassen">Sonst weglassen</button><button data-chip="Bitte genau dieses">Genau dieses</button></div>
+  <div class="mrow"><button class="ghost" id="cCancel">Abbrechen</button><button class="cta" id="cSave">Speichern</button></div>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -245,6 +264,8 @@ const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},se
 const byId = Object.fromEntries(P.map(p=>[p.id,p]));
 let cart = JSON.parse(store.get("fresspaeckli-cart2")||"{}");
 for (const k in cart) if(!byId[k]) delete cart[k];
+let notes = JSON.parse(store.get("fresspaeckli-notes")||"{}");
+const saveNotes=()=>store.set("fresspaeckli-notes",JSON.stringify(notes));
 let activeCat="all", query="", sort="rel", step="cart";
 
 const $ = s=>document.querySelector(s);
@@ -260,9 +281,9 @@ function vib(){try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}}
 function add(id){
   const p=byId[id];
   if(total()+p.price>BUDGET+1e-9){toast(`Zu teuer! Nur noch ${chf(BUDGET-total())} übrig 💸`);return}
-  cart[id]=(cart[id]||0)+1;save();vib();update();
+  const first=!cart[id];cart[id]=(cart[id]||0)+1;save();vib();update();if(first)toast("Hinzugefügt ✓ – tippe auf 💬 für einen Kommentar");
 }
-function sub(id){if(!cart[id])return;cart[id]--;if(!cart[id])delete cart[id];save();update()}
+function sub(id){if(!cart[id])return;cart[id]--;if(!cart[id]){delete cart[id];delete notes[id];saveNotes()}save();update()}
 
 function renderCats(){
   $("#cats").innerHTML=CATS.map(c=>`<button data-cat="${c.id}" class="${c.id===activeCat?"active":""}">${c.e} ${c.label}</button>`).join("");
@@ -273,8 +294,9 @@ function ctrlHTML(p,rest){
     ? `<div class="qty"><button data-sub="${p.id}" aria-label="weniger">−</button><span>${q}</span><button data-add="${p.id}" aria-label="mehr" ${tooMuch?"disabled":""}>+</button></div>`
     : `<button class="add" data-add="${p.id}" aria-label="${esc(p.title)} hinzufügen" ${tooMuch?"disabled":""}>+</button>`;
 }
+const cbtn=id=>cart[id]?`<button class="cbtn${notes[id]?" has":""}" data-note="${id}">💬 ${notes[id]?esc(notes[id]):"Kommentar hinzufügen"}</button>`:"";
 function cardHTML(p,rest){
-  return `<div class="card${cart[p.id]?" in":""}" data-id="${p.id}"><div class="pic">${imgTag(p)}</div><div class="title">${query?hl(p.title,query):`<b>${esc(p.brand)}</b> ${esc(p.name)}`}</div><div class="size">${esc(p.size)}</div><div class="row"><span class="price">${p.price.toFixed(2)}</span><span class="ctrl">${ctrlHTML(p,rest)}</span></div></div>`;
+  return `<div class="card${cart[p.id]?" in":""}" data-id="${p.id}"><div class="pic">${imgTag(p)}</div><div class="title">${query?hl(p.title,query):`<b>${esc(p.brand)}</b> ${esc(p.name)}`}</div><div class="size">${esc(p.size)}</div><div class="row"><span class="price">${p.price.toFixed(2)}</span><span class="ctrl">${ctrlHTML(p,rest)}</span></div><div class="cslot">${cbtn(p.id)}</div></div>`;
 }
 function sorted(list){
   const l=[...list];
@@ -304,7 +326,7 @@ function renderMain(){
 // Nur Buttons & Budget aktualisieren, ohne die Bilder neu zu laden
 function refreshCards(){
   const rest=BUDGET-total();
-  document.querySelectorAll(".card").forEach(c=>{const p=byId[c.dataset.id];c.classList.toggle("in",!!cart[p.id]);c.querySelector(".ctrl").innerHTML=ctrlHTML(p,rest)});
+  document.querySelectorAll(".card").forEach(c=>{const p=byId[c.dataset.id];c.classList.toggle("in",!!cart[p.id]);c.querySelector(".ctrl").innerHTML=ctrlHTML(p,rest);c.querySelector(".cslot").innerHTML=cbtn(p.id)});
 }
 function renderBudget(){
   const t=total(), pct=Math.min(100,t/BUDGET*100), c=count();
@@ -319,7 +341,7 @@ function renderDrawer(){
   const t=total(), ids=Object.keys(cart);
   if(step==="cart"){
     $("#dTitle").textContent=`Dein Päckli (${count()})`;
-    $("#dbody").innerHTML=ids.length?ids.map(id=>{const p=byId[id],q=cart[id],tm=p.price>BUDGET-t+1e-9;return `<div class="line">${imgTag(p)}<div class="info"><b>${esc(p.title)}</b>${esc(p.size)} · ${p.price.toFixed(2)}</div><div class="right"><span class="lp">${(p.price*q).toFixed(2)}</span><div class="qty"><button data-sub="${id}">−</button><span>${q}</span><button data-add="${id}" ${tm?"disabled":""}>+</button></div></div></div>`}).join("")
+    $("#dbody").innerHTML=ids.length?ids.map(id=>{const p=byId[id],q=cart[id],tm=p.price>BUDGET-t+1e-9;return `<div class="line">${imgTag(p)}<div class="info"><b>${esc(p.title)}</b>${esc(p.size)} · ${p.price.toFixed(2)}${cbtn(id)}</div><div class="right"><span class="lp">${(p.price*q).toFixed(2)}</span><div class="qty"><button data-sub="${id}">−</button><span>${q}</span><button data-add="${id}" ${tm?"disabled":""}>+</button></div></div></div>`}).join("")
       :`<div class="empty">Dein Päckli ist noch leer.<br>Füll es mit Minipic, Chips & Co! 🎒</div>`;
     $("#dfoot").innerHTML=`<div class="sum"><span>Budget übrig</span><span>${chf(BUDGET-t)}</span></div><div class="sum total"><span>Total</span><span>${chf(t)}</span></div><button class="cta" id="toCheckout" ${ids.length?"":"disabled"}>Weiter zur Lieferadresse →</button>`;
   } else if(step==="checkout"){
@@ -348,7 +370,7 @@ function update(){renderBudget();refreshCards();if($("#drawer").classList.contai
 function renderAll(){renderBudget();renderMain();renderDrawer()}
 
 function buildMessage(a){
-  const lines=Object.entries(cart).map(([id,q])=>{const p=byId[id];return `• ${q}× ${p.title} (${p.size}) – ${(p.price*q).toFixed(2)}`});
+  const lines=Object.entries(cart).map(([id,q])=>{const p=byId[id];return `• ${q}× ${p.title} (${p.size}) – ${(p.price*q).toFixed(2)}`+(notes[id]?`\n   💬 _${notes[id]}_`:"")});
   const adr=[[a.grad,a.name].filter(Boolean).join(" "),a.einheit,a.kaserne,a.strasse,`${a.plz} ${a.ort}`].filter(s=>s&&s.trim());
   let m=`🎖️ *Fresspäckli-Bestellung von ${a.name.trim()}*\n\n*Inhalt:*\n${lines.join("\n")}\n\n*Total: ${chf(total())}* (Budget CHF ${BUDGET}.–)\n\n📦 *Lieferadresse:*\n${adr.join("\n")}`;
   if(a.datum){m+=`\n\n⏰ Bitte bis: ${new Date(a.datum).toLocaleDateString("de-CH")}`}
@@ -372,7 +394,11 @@ function closeCart(){$("#drawer").classList.remove("open");$("#overlay").classLi
 
 document.addEventListener("click",e=>{
   const t=e.target.closest("button");if(!t)return;
-  if(t.dataset.add)add(t.dataset.add);
+  if(t.dataset.note)openNote(t.dataset.note);
+  else if(t.dataset.chip){const a=$("#cText");a.value=a.value.trim()?a.value.trim()+", "+t.dataset.chip:t.dataset.chip;a.focus()}
+  else if(t.id==="cCancel")$("#cmodal").classList.remove("open");
+  else if(t.id==="cSave"){const v=$("#cText").value.trim();if(v)notes[noteId]=v;else delete notes[noteId];saveNotes();$("#cmodal").classList.remove("open");update();if(step==="cart")renderDrawer()}
+  else if(t.dataset.add)add(t.dataset.add);
   else if(t.dataset.sub)sub(t.dataset.sub);
   else if(t.dataset.cat){activeCat=t.dataset.cat;renderCats();renderMain();const y=$("#cats").getBoundingClientRect().top+scrollY-$("#hdr").offsetHeight;if(scrollY>y)scrollTo({top:y,behavior:"smooth"});const b=$(`#cats [data-cat="${activeCat}"]`);b&&b.scrollIntoView({inline:"center",block:"nearest",behavior:"smooth"})}
   else if(t.id==="openCart"||t.id==="mbar"||t.closest("#mbar"))openCart();
@@ -381,10 +407,13 @@ document.addEventListener("click",e=>{
   else if(t.id==="back"){step="cart";renderDrawer()}
   else if(t.id==="send")send();
   else if(t.id==="resend")window.open(lastUrl,"_blank");
-  else if(t.id==="reset"){cart={};save();step="cart";closeCart();renderAll()}
+  else if(t.id==="reset"){cart={};notes={};saveNotes();save();step="cart";closeCart();renderAll()}
   else if(t.id==="clr"){$("#q").value="";query="";$("#sbox").classList.remove("has");renderMain();$("#q").focus()}
 });
 $("#overlay").onclick=closeCart;
+let noteId=null;
+function openNote(id){noteId=id;$("#cTitle").textContent="💬 "+byId[id].title;$("#cText").value=notes[id]||"";$("#cmodal").classList.add("open");setTimeout(()=>$("#cText").focus(),50)}
+$("#cmodal").addEventListener("click",e=>{if(e.target.id==="cmodal")e.target.classList.remove("open")});
 let qt;
 $("#q").addEventListener("input",e=>{query=e.target.value;$("#sbox").classList.toggle("has",!!query);clearTimeout(qt);qt=setTimeout(()=>{renderMain();if(query)scrollTo({top:$("#cats").offsetTop-$("#hdr").offsetHeight})},120)});
 $("#q").addEventListener("keydown",e=>{if(e.key==="Enter")e.target.blur()});
