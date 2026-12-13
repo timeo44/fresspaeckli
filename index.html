@@ -197,14 +197,14 @@ const SYN = {
   protein:["protein"], riegel:["riegel","bar","branches"], guetzli:["guetzli","keks","cookies","biscuits","oreo","prussiens","petit beurre"],
   wasser:["wasser","mineral"], deo:["deo","deodorant"], pflaster:["pflaster","compeed","blasen"], nudeln:["nudeln","noodles"], suess:["haribo","gummi","bonbon","schokolade"],
 };
-P.forEach(p=>{p.n=norm(p.title+" "+p.size+" "+catById[p.cat].label); p.nt=norm(p.title); p.nb=norm(p.brand)});
+P.forEach(p=>{if(/[-\/]bio-/.test(p.img)&&!/bio/i.test(p.title)){p.name+=" (Bio)";p.title+=" (Bio)"}p.n=norm(p.title+" "+p.size+" "+catById[p.cat].label); p.nt=norm(p.title); p.nb=norm(p.brand);p.nc=p.n.replace(/ /g,"")});
 function lev1(a,b){ // erlaubt 1 Tippfehler bei längeren Wörtern
   if(Math.abs(a.length-b.length)>1)return false; let i=0,j=0,e=0;
   while(i<a.length&&j<b.length){ if(a[i]===b[j]){i++;j++;continue} if(++e>1)return false;
     if(a.length>b.length)i++; else if(b.length>a.length)j++; else{i++;j++} }
   return e+(a.length-i)+(b.length-j)<=1;
 }
-function termScore(t,p){
+function termScore(t,p,fuzzy){
   const alts=[t,...(SYN[t]||[]),...(SYN[t.replace(/ /g,"")]||[])];
   let best=0;
   for(const a of alts){
@@ -212,20 +212,23 @@ function termScore(t,p){
     else if(p.nt.split(" ").some(w=>w.startsWith(a)))best=Math.max(best,a===t?5:3);
     else if(p.n.includes(a))best=Math.max(best,a===t?3:2);
   }
-  if(!best&&t.length>=4&&p.n.split(" ").some(w=>lev1(t,w.slice(0,t.length))||lev1(t,w)))best=1;
+  if(!best&&t.length>=4&&p.nc.includes(t))best=2;
+  if(!best&&fuzzy&&t.length>=4&&p.n.split(" ").some(w=>lev1(t,w.slice(0,t.length))||lev1(t,w)))best=1;
   return best;
 }
 function search(q){
   const nq=norm(q); if(!nq)return null;
   // "red bull" als ganze Phrase zuerst
   const terms=nq.split(" ");
-  const res=[];
-  for(const p of P){
+  const nqc=nq.replace(/ /g,"");
+  const run=fuzzy=>{const res=[];for(const p of P){
     let s=0, ok=true;
     if(p.n.includes(nq))s+=10;
-    for(const t of terms){const ts=termScore(t,p); if(!ts){ok=false;break} s+=ts}
+    if(p.nc.includes(nqc)){s+=8}
+    else for(const t of terms){const ts=termScore(t,p,fuzzy); if(!ts){ok=false;break} s+=ts}
     if(ok)res.push([s,p]);
-  }
+  }return res};
+  let res=run(false); if(!res.length)res=run(true);
   return res.sort((a,b)=>b[0]-a[0]||a[1].rank-b[1].rank).map(x=>x[1]);
 }
 function hl(text,q){
